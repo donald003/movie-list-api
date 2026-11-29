@@ -22,6 +22,8 @@ can only access their own data.
 - **Reliability** — Health check that queries the database, connection
   pool configuration for self-healing after DB restarts
 - **Security** — Password hashing, rate limiting on auth endpoints
+- **Horizontal scaling** — Two replicas behind nginx, verified to keep
+  serving when one dies
 
 ## Stack
 
@@ -32,6 +34,7 @@ can only access their own data.
 - JWT (Flask-JWT-Extended)
 - Flask-Limiter
 - Docker (Postgres container)
+- nginx (load balancing — see Scaling)
 
 ## Endpoints
 
@@ -99,6 +102,24 @@ python run.py
 
 Open `http://localhost:5000/docs` for interactive API documentation.
 
+## Scaling & failure behavior
+
+- The API is stateless by design — identity lives in the JWT, not on the server — so scaling is just "run another container." Verified with two replicas behind nginx (compose.lb.yml):
+
+- Requests round-robin across both replicas (/health returns the serving hostname)
+
+- Killing one replica mid-traffic leaves the API serving — no sticky sessions, no 401s
+
+- The same token works against both replicas, because no session state exists server-side
+
+### Verifying it yourself
+
+```bash
+./scripts/lb-smoke.sh
+```
+
+**Known limitation:** rate limiting uses in-memory storage per replica, so the effective limit is 2× the configured value with two replicas. Fix: Redis-backed limiter storage (see Next).
+
 ## Testing
 
 Run the test suite:
@@ -107,15 +128,18 @@ Run the test suite:
 pytest --cov=app --cov-report=term-missing
 ```
 
+
 ## Design Decisions
 
-- **Ownership at the query level** — every movie query filters by the
+- **Ownership at the query level** - every movie query filters by the
   authenticated user's ID. If another user requests it, the query returns
-  nothing and we respond 404 — not 403 — so we don't leak whether the
+  nothing and we respond 404 - not 403 - so we don't leak whether the
   resource exists.
-- **Schema-based validation** — request shapes are declared as Marshmallow
+- **Schema-based validation** - request shapes are declared as Marshmallow
   schemas rather than hand-written `if` checks. The same schema validates
   input, documents the API, and drives Swagger UI.
-- **Migrations instead of `create_all()`** — schema changes are versioned
+- **Migrations instead of `create_all()`** - schema changes are versioned
   and reviewable. Production deployments run `flask db upgrade`, not a
   drop-and-recreate.
+- ```host="0.0.0.0, debug=False``` - required for inter-container traffic;
+  the debug reloader binds to loopback and breaks nginx → app connectivity.

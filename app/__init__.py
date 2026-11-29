@@ -2,6 +2,7 @@ import atexit
 import signal
 import logging
 import sys
+import socket
 
 from flask import Flask
 from sqlalchemy import text
@@ -44,12 +45,13 @@ def create_app(config_class=Config):
 
     @app.route("/health")
     def health():
+        host = socket.gethostname()
         try:
             db.session.execute(text("SELECT 1"))
-            return {"status": "ok", "database": "ok"}, 200
+            return {"status": "ok", "database": "ok", "host": host}, 200
         except SQLAlchemyError:
             logger.exception("Health check failed: database unreachable")
-            return {"status": "degraded", "database": "unavailable"}, 503
+            return {"status": "degraded", "database": "unavailable", "host": host}, 503
 
     
     def _shutdown(*_args):
