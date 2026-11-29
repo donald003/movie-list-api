@@ -14,9 +14,11 @@ class Config:
         "pool_recycle": 3600,
     }
     RATELIMIT_ENABLED = True
+    REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
 class TestConfig(Config):
     TESTING = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     JWT_SECRET_KEY = "test-secret-key-that-is-at-least-32-bytes-long"
     RATELIMIT_ENABLED = False
+    REDIS_URL = "redis://localhost:6379/0"
